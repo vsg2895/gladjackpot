@@ -1,0 +1,451 @@
+import type { Metadata, Viewport } from 'next'
+import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from 'next/font/google'
+import Link from 'next/link'
+import ScrollToTopOnNavigate from '@/components/ScrollToTopOnNavigate'
+import NewsletterForm from '@/components/NewsletterForm'
+import SocialIcons from '@/components/SocialIcons'
+import CookieConsent from '@/components/CookieConsent'
+import ToastProvider from '@/components/ToastProvider'
+import CookieSettingsButton from '@/components/CookieSettingsButton'
+import Logo from '@/components/Logo'
+import { getSocialLinks, hasSpecialOffers, getCategories, getBonusArea } from '@/lib/api'
+import { buildOrganizationSchema, buildWebSiteSchema, jsonLdScript, SHARE_IMAGES } from '@/lib/seo'
+import { SITE_URL } from '@/lib/config'
+import { COPY } from '@/constants/copy'
+import NavDropdown from '@/components/NavDropdown'
+import FooterNavGroup from '@/components/FooterNavGroup'
+import MobileNav from '@/components/MobileNav'
+import { resolveImageUrl } from '@/lib/images'
+import { LEGAL_PAGES } from '@/constants/legalPages'
+import type { SocialLink } from '@shared/types/socialLink'
+import './globals.css'
+
+// The three faces of sites/gladjackpot.html.
+//
+// Bricolage Grotesque is loaded VARIABLE with its OPTICAL SIZE axis, which is
+// the reason it is here: `opsz` runs 12-96, so the 96px hero and a 19px row
+// name are drawn with different letterforms rather than one outline scaled
+// twice — the display cut tightens its spacing and thins its joins where the
+// text cut keeps them open. Omitting the axis would pin every size to the
+// 14pt default and throw that away. `.font-display` pins it to 800.
+//
+// JetBrains Mono carries every FIGURE and label this design sets in mono: the
+// meter, the ticket chips, the section numbers, the column heads. It is a
+// third family rather than a styling of the body face because the mockup
+// leans on its tabular digits — a counter that ticks must not reflow.
+const bricolage = Bricolage_Grotesque({ variable: '--font-bricolage', subsets: ['latin'], axes: ['opsz'] })
+const instrument = Instrument_Sans({ variable: '--font-instrument', subsets: ['latin'], weight: ['400', '500', '600', '700'] })
+const jetbrains = JetBrains_Mono({ variable: '--font-jetbrains', subsets: ['latin'], weight: ['500', '700'] })
+
+/**
+ * Subscribe capture: every entry point on this site — the newsletter form and,
+ * where the site has one, the timed subscribe modal.
+ *
+ * The components, the /api/newsletter route and the backend double-opt-in flow
+ * are never touched by this; it only decides whether they are rendered. That is
+ * the point of a flag rather than deleted markup: turning capture off and back
+ * on is one edit, and nothing has to be rebuilt from memory.
+ */
+const SUBSCRIBE_ENABLED = true
+
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? 'GladJackpot'
+
+// Both strings live in COPY so this site's wording is defined in exactly one
+// place — the same place the page-level titles and descriptions come from.
+// The previous SITE_DESCRIPTION here was byte-identical to a sibling domain's,
+// which made this site's default meta/og/twitter description duplicate content
+// on every page that falls back to it.
+const SITE_TITLE = `${SITE_NAME} — ${COPY.site.titleTail}`
+const SITE_DESCRIPTION = `${SITE_NAME} ${COPY.site.description}`
+
+export const metadata: Metadata = {
+  // THE origin every relative canonical and og:url in the app resolves
+  // against. `SITE_URL` is validated at module load (see lib/config), so the
+  // old `|| 'https://…'` literal is gone: a second hardcoded host here is
+  // exactly how the canonical and the sitemap drifted onto different hosts.
+  metadataBase: new URL(SITE_URL),
+  // Root default. Every page overrides it with its own path, so each URL
+  // gets a SELF-referencing canonical rather than inheriting the homepage's.
+  alternates: { canonical: '/' },
+  title: {
+    // Home & inner pages set their own; this is the SEO-friendly fallback title.
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  // Terms that describe what THIS site publishes. The generic set that was
+  // here was shared with a sibling domain and described neither in particular.
+  keywords: [...COPY.site.keywords, SITE_NAME],
+  // Tab icon.
+  //
+  // This used to offer ONLY icon.svg. Browsers that do not take an SVG favicon
+  // — Safari most visibly — then had nothing to fall back to, because
+  // /favicon.ico 404'd, so they showed a placeholder or a stale cached icon
+  // instead of this site's own mark. app/favicon.ico now holds 16/32/48 rasters
+  // cut from that same artwork, and Next links it automatically from the file
+  // convention, so it is deliberately NOT repeated here.
+  //
+  // `apple` DOES have to be listed: an explicit icons object suppresses the
+  // apple-icon file convention, so app/apple-icon.tsx was generating a 180x180
+  // PNG at /apple-icon that no page ever linked to.
+  icons: {
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/apple-icon', sizes: '180x180', type: 'image/png' }],
+  },
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    // Relative on purpose: Next resolves it against metadataBase, so og:url
+    // and the canonical can never disagree about the host.
+    url: '/',
+    images: SHARE_IMAGES,
+  },
+  // The card TYPE only. A title and description here were inherited by every
+  // page that does not set `twitter` itself — nearly all of them — so a shared
+  // /casinos or /about went out on X under the HOME page's title. With these
+  // tags absent, X reads the page's own og:title, og:description and og:image.
+  twitter: { card: 'summary_large_image' },
+  robots: { index: true, follow: true },
+  manifest: '/manifest.webmanifest',
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  // Search-engine ownership verification, supplied per environment. Absent env
+  // vars simply produce no tag, so nothing has to be committed to the repo.
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+    yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION,
+    other: {
+      ...(process.env.NEXT_PUBLIC_BING_VERIFICATION
+        ? { 'msvalidate.01': process.env.NEXT_PUBLIC_BING_VERIFICATION }
+        : {}),
+      ...(process.env.NEXT_PUBLIC_PINTEREST_VERIFICATION
+        ? { 'p:domain_verify': process.env.NEXT_PUBLIC_PINTEREST_VERIFICATION }
+        : {}),
+    },
+  },
+}
+
+/**
+ * Viewport + theme colour.
+ *
+ * Next 14 moved these out of `metadata` into their own export; leaving
+ * themeColor in `metadata` is silently ignored, which is why the sites had no
+ * theme-color at all. `viewport-fit=cover` is deliberately omitted — nothing
+ * here draws into the notch area.
+ */
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#1a0f24',
+}
+
+const NAV_LINKS = [
+  { href: '/casinos', label: COPY.nav.casinos },
+  { href: '/special-offers', label: COPY.nav.specialOffers },
+  { href: '/categories', label: COPY.nav.categories },
+]
+
+/** A header link — the mockup's `.hdr .nav a`: flat on the page ground, and
+ *  the whole box FILLS GOLD on hover with the page ink on it. 4px, like every
+ *  control on this site. */
+const NAV_LINK = 'flex min-h-11 items-center whitespace-nowrap rounded px-4 py-2 text-[15px] font-semibold text-ink-soft transition-colors hover:bg-brand hover:text-brand-ink'
+
+const FOOTER_LINK = 'inline-flex min-h-11 min-w-11 items-center text-sm text-night-muted transition-colors hover:text-night-accent'
+
+/** A footer column head — the mockup's `.ftr h4`: mono capitals, widely
+ *  tracked, in the page ink rather than the muted grey of the links under it. */
+const FOOTER_HEAD = 'font-mono text-[12px] font-medium uppercase tracking-[0.16em] text-ink'
+
+// The 11 legal pages split into the footer's three columns, as in the mockup.
+// Every page in LEGAL_PAGES lands in exactly one of them.
+const FOOTER_EXPLORE = ['about', 'contact']
+const FOOTER_LEGAL = ['privacy-policy', 'terms', 'cookie-policy', 'disclaimer']
+const FOOTER_POLICIES = ['responsible-gambling', 'affiliate-disclosure', 'editorial-policy', 'aml-policy', 'kyc-policy']
+
+function footerPages(slugs: string[]) {
+  return LEGAL_PAGES.filter(({ slug }) => slugs.includes(slug))
+}
+
+/** The header dropdown panel, in this site's own palette. A flat panel on the
+ *  card ground with a hairline — no shadow, because this design has none. */
+const NAV_PANEL = {
+  panelClassName: 'bg-paper ring-1 ring-line',
+  itemClassName: 'text-ink-soft hover:bg-surface hover:text-ink',
+  allItemClassName: 'text-ink hover:bg-surface hover:text-ink',
+  arrowClassName: 'text-brand',
+}
+
+/** The phone menu (below `lg`), in this site's own palette. The trigger takes
+ *  `line-strong` rather than `line`: it is a CONTROL, and the mockup's
+ *  hairline is 1.48:1 where a control boundary needs 3:1. */
+const NAV_MOBILE = {
+  triggerClassName: 'border border-line-strong text-ink hover:bg-paper hover:text-ink',
+  panelClassName: 'bg-surface border-line',
+  rowClassName: 'text-ink hover:bg-paper hover:text-ink',
+  rowExpandedClassName: 'bg-paper text-ink',
+  allClassName: 'text-ink hover:bg-paper hover:text-ink',
+  childClassName: 'text-ink-soft hover:bg-paper hover:text-ink',
+  guideClassName: 'border-line',
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  /*
+   * Widened to `string` deliberately.
+   *
+   * COPY is `as const`, so this would otherwise carry the LITERAL type of
+   * whatever address is written in copy.ts — and TypeScript then rejects
+   * `!== ''` as a comparison that can never be true. The check is not
+   * pointless: a freshly cloned site ships with this blank, and the footer has
+   * to omit the whole <address> element rather than print an empty one.
+   */
+  const postalAddress: string = COPY.footer.postalAddress
+
+  let socialLinks: SocialLink[] = []
+  try {
+    socialLinks = (await getSocialLinks()).data
+  } catch {
+    socialLinks = []
+  }
+
+  // "Special Offers" only earns its slot in the nav when this site actually has
+  // a visible offer to show; with none, the link would lead to an empty page,
+  // so both the header and the footer drop it.
+  const showSpecialOffers = await hasSpecialOffers()
+  const navLinks = NAV_LINKS.filter(({ href }) => href !== '/special-offers' || showSpecialOffers)
+
+  // Children for the Casinos and Bonuses entries, header and footer
+  // alike. Each carries the icon its chip shows, resolved here on the server so
+  // the client menus never need the storage URL. A failed fetch yields no
+  // items, and the entry then stays the plain link it always was.
+  const categoryMenuItems = await getCategories()
+    .then((res) => res.data.map((c) => ({ slug: c.slug, name: c.name, icon: resolveImageUrl(c.logo_path) })))
+    .catch(() => [])
+  // Bonus types with at least one visible offer on this site (the API drops
+  // empty ones). getBonusArea already falls back to [] on failure.
+  const bonusMenuItems = (await getBonusArea()).map((section) => ({
+    slug: section.slug,
+    name: section.name,
+    icon: resolveImageUrl(section.icon_path),
+  }))
+
+  // Site-wide structured data, rendered once here so every page carries it.
+  // Next.js manages the document <head> (manual <head> tags in a root layout are
+  // discouraged), so per the framework's JSON-LD guide the <script> is rendered
+  // in the layout body — crawlers read JSON-LD from anywhere in the document.
+  // The `<` escaping keeps the payload XSS-safe.
+  //
+  // Two nodes, cross-referenced by @id: the publisher (Organization) and the
+  // site (WebSite). socialLinks is already fetched above for the footer, so
+  // `sameAs` costs no extra request.
+  const siteGraph = [buildOrganizationSchema(socialLinks), buildWebSiteSchema()]
+
+  return (
+    <html lang="en" className={`${instrument.variable} ${bricolage.variable} ${jetbrains.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col bg-cream text-ink">
+        {/* Opens every page at its top — see the component. */}
+        <ScrollToTopOnNavigate />
+        <ToastProvider>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: jsonLdScript(siteGraph),
+          }}
+        />
+        {/* Header — the mockup's `.hdr`: the page ground at 88% behind a blur,
+            closed by one hairline, with the brand at its left, the nav in the
+            middle and the subscribe field at its right.
+
+            THE FIELD IS THE MOCKUP'S, and it is here from `xl` only. Below
+            that the row holds a logo, a wordmark, three links and a menu
+            button already, and a 380px form pushed into it either squeezed
+            the nav or wrapped the header onto two lines. Nothing is lost: the
+            gold band above the footer carries the same form at every width,
+            so a phone is never without a way to subscribe. */}
+        <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur-xl">
+          <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 px-4 py-3 sm:px-[22px] sm:py-4">
+            <Logo taglineClassName="hidden sm:block" />
+            <nav aria-label="Main navigation" className="hidden lg:block">
+              <ul className="flex items-center gap-1" role="list">
+                {navLinks.map(({ href, label }) =>
+                  href === '/casinos' && categoryMenuItems.length > 0 ? (
+                    <NavDropdown key={href} label={label} href={href} allLabel={COPY.nav.allCasinos} itemBasePath="/categories" items={categoryMenuItems} triggerClassName={NAV_LINK} {...NAV_PANEL} />
+                  ) : href === '/special-offers' && bonusMenuItems.length > 0 ? (
+                    <NavDropdown key={href} label={label} href={href} allLabel={COPY.nav.allOffers} itemBasePath="/bonuses" items={bonusMenuItems} triggerClassName={NAV_LINK} {...NAV_PANEL} />
+                  ) : (
+                    <li key={href}>
+                      <Link href={href} className={NAV_LINK}>
+                        {label}
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </nav>
+
+            {/* The header's own capture point. `compact` means NO INTRO — the
+                field and the button alone; `tone="bar"` puts it on the panel
+                ground with a gold button, which is the mockup's `.hsub`. */}
+            {SUBSCRIBE_ENABLED && (
+              <NewsletterForm compact tone="bar" className="hidden xl:block xl:w-[360px]" />
+            )}
+
+            {/* Below lg the nav strip above is hidden and this menu replaces it. */}
+            <MobileNav
+              links={navLinks}
+              hideFrom="lg"
+              groups={{
+                '/casinos': { allLabel: COPY.nav.allCasinos, items: categoryMenuItems, itemBasePath: '/categories' },
+                '/special-offers': { allLabel: COPY.nav.allOffers, items: bonusMenuItems, itemBasePath: '/bonuses' },
+              }}
+              theme={NAV_MOBILE}
+            />
+          </div>
+        </header>
+
+        <div className="flex-1">{children}</div>
+
+        {/* Subscribe — the mockup's `.news`: a full-bleed GOLD block, headed
+            by a MARQUEE of the phrases this site stands on and closed by the
+            form itself.
+
+            Gold carries the page ink and nothing else: white on #FFB627 is
+            1.4:1. Every piece of text in here is therefore `brand-ink`, and
+            the field's own ground is a warm cream rather than white so it
+            separates from the band without a heavy border.
+
+            This is the capture point that exists at EVERY width — the header's
+            field appears only from `xl`. */}
+        {SUBSCRIBE_ENABLED && (
+          <section className="mt-[110px] bg-brand text-brand-ink" aria-label="Newsletter">
+            {/* Decorative, and `aria-hidden`: the track holds the phrases twice
+                so the loop has no seam, and a screen reader would otherwise
+                read all of them twice. It stops dead under
+                prefers-reduced-motion (globals.css). */}
+            <div className="band overflow-hidden border-b-[1.5px] border-brand-ink py-3" aria-hidden>
+              <div className="band-track">
+                {[0, 1].map((copy) =>
+                  COPY.home.bandPhrases.map((phrase) => (
+                    <span key={`${copy}-${phrase}`} className="flex items-center gap-10">
+                      <span className="whitespace-nowrap font-mono text-[13px] font-bold uppercase tracking-[0.16em]">{phrase}</span>
+                      <i className="block h-1.5 w-1.5 shrink-0 rounded-full bg-brand-ink" />
+                    </span>
+                  )),
+                )}
+              </div>
+            </div>
+            <div className="mx-auto grid max-w-[1200px] items-center gap-10 px-4 py-13 sm:px-[22px] md:grid-cols-2">
+              <div className="min-w-0">
+                <h2 className="font-display text-[clamp(30px,4vw,48px)] text-brand-ink">
+                  {COPY.newsletter.bandTitle}
+                </h2>
+                <p className="mt-2.5 text-[16.5px] text-[#3a2600]">{COPY.newsletter.bandSubtitle}</p>
+              </div>
+              {/* `compact` = no intro: the band carries the heading itself. */}
+              <NewsletterForm compact className="min-w-0" />
+            </div>
+          </section>
+        )}
+
+        {/* Footer — the mockup's `.ftr`: full bleed and one step DARKER than
+            the page (#120A19), carrying the brand and its line, Explore /
+            Legal / Policies, the 18+ panel and the legal bar.
+
+            Darker rather than lighter: the gold band above it is the brightest
+            thing on the site, and a footer that stepped up in value after it
+            would leave the page ending on two loud blocks in a row. */}
+        <footer className="deep-panel text-night-ink">
+          <div className="mx-auto max-w-[1200px] px-4 pb-7 pt-[60px] sm:px-[22px]">
+            <div className="flex flex-wrap justify-between gap-10">
+              <div className="max-w-[360px] flex-[1_1_300px]">
+                {/* The Logo component itself, so the mark and wordmark here can
+                    never drift from the header's. */}
+                <Logo onDark />
+                <p className="mt-4 text-[14.5px] text-night-muted">{COPY.footer.tagline}</p>
+                {socialLinks.length > 0 && (
+                  <div className="mt-5">
+                    <p className={`${FOOTER_HEAD} mb-2.5`}>Follow us</p>
+                    <SocialIcons links={socialLinks} onDark />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid flex-[2_1_480px] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-6">
+                <div>
+                  <p className={FOOTER_HEAD}>Explore</p>
+                  <ul className="mt-2.5 flex flex-col">
+                    {navLinks.map(({ href, label }) =>
+                      href === '/casinos' && categoryMenuItems.length > 0 ? (
+                        <FooterNavGroup key={href} label={label} href={href} allLabel={COPY.nav.allCasinos} itemBasePath="/categories" items={categoryMenuItems} linkClassName={FOOTER_LINK} guideClassName="border-night-line" />
+                      ) : href === '/special-offers' && bonusMenuItems.length > 0 ? (
+                        <FooterNavGroup key={href} label={label} href={href} allLabel={COPY.nav.allOffers} itemBasePath="/bonuses" items={bonusMenuItems} linkClassName={FOOTER_LINK} guideClassName="border-night-line" />
+                      ) : (
+                        <li key={href}>
+                          <Link href={href} className={FOOTER_LINK}>{label}</Link>
+                        </li>
+                      ),
+                    )}
+                    {footerPages(FOOTER_EXPLORE).map(({ slug, label }) => (
+                      <li key={slug}><Link href={`/${slug}`} className={FOOTER_LINK}>{label}</Link></li>
+                    ))}
+                  </ul>
+                </div>
+                <nav aria-label="Legal">
+                  <p className={FOOTER_HEAD}>Legal</p>
+                  <ul className="mt-2.5 flex flex-col">
+                    {footerPages(FOOTER_LEGAL).map(({ slug, label }) => (
+                      <li key={slug}><Link href={`/${slug}`} className={FOOTER_LINK}>{label}</Link></li>
+                    ))}
+                    <li>
+                      <CookieSettingsButton className={FOOTER_LINK} />
+                    </li>
+                  </ul>
+                </nav>
+                <nav aria-label="Policies">
+                  <p className={FOOTER_HEAD}>Policies</p>
+                  <ul className="mt-2.5 flex flex-col">
+                    {footerPages(FOOTER_POLICIES).map(({ slug, label }) => (
+                      <li key={slug}><Link href={`/${slug}`} className={FOOTER_LINK}>{label}</Link></li>
+                    ))}
+                  </ul>
+                </nav>
+              </div>
+            </div>
+
+            {/* The 18+ mark and the legal line, on one rule — the mockup's
+                `.legal`. Not `aria-hidden`: the sentence beside it never says
+                the age, so a screen reader needs the "18+" too.
+
+                The mark is the mockup's `.age`, a ROSE RING with rose numerals
+                rather than a filled disc: rose carries the page ink at 6.29:1
+                but would be the only filled circle on a site that fills
+                nothing else. */}
+            <div className="mt-11 flex flex-wrap items-center justify-between gap-4 border-t border-night-line pt-[22px] text-[13.5px] text-night-muted">
+              <p className="flex min-w-0 flex-[1_1_320px] items-center gap-2.5">
+                <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border-2 border-rose text-[12px] font-bold text-rose">18+</span>
+                <span>
+                  <b className="text-ink">Gamble responsibly.</b> {COPY.footer.disclaimer}
+                </span>
+              </p>
+            </div>
+
+            <div className="mt-4 flex flex-wrap justify-between gap-3 text-[13.5px] text-night-muted">
+              <p>© {new Date().getFullYear()} {SITE_NAME}. All rights reserved.</p>
+              {/* Rendered only when an address exists: a freshly cloned site
+                  ships with this blank, and an empty <address> is worse than
+                  none. `not-italic` is load-bearing — Preflight does not reset
+                  the tag's italic default. */}
+              {postalAddress !== '' && <address className="not-italic">{postalAddress}</address>}
+            </div>
+          </div>
+        </footer>
+
+        <CookieConsent />
+        </ToastProvider>
+      </body>
+    </html>
+  )
+}

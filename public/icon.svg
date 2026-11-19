@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- GladJackpot mark: the slot from Logo.tsx — three dark reels on a gold
+       tile, each cut by a gold payline. A slot at the moment it stops, which
+       is what the name is about.
+
+       A rounded TILE rather than the disc bonanzasmile uses: nothing on this
+       site is a pill, and the mark has to agree with the 4-6px radii
+       everything else is drawn at.
+
+       The first <rect fill> is what app/apple-icon.tsx reads as the 180x180
+       background plate — it is the gold tile itself here, so iOS composites
+       the mark onto its own ground rather than onto black.
+       src/app/favicon.ico is the same artwork rasterised at 16/32/48 — see
+       scripts/make-favicon.py. -->
+  <rect width="40" height="40" rx="6" fill="#ffb627"/>
+  <rect x="7" y="10" width="7" height="20" rx="1.5" fill="#1a0f24"/>
+  <rect x="16.5" y="10" width="7" height="20" rx="1.5" fill="#1a0f24"/>
+  <rect x="26" y="10" width="7" height="20" rx="1.5" fill="#1a0f24"/>
+  <path d="M8.5 20h4M18 20h4M27.5 20h4" stroke="#ffb627" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
