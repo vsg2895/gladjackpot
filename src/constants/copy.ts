@@ -229,6 +229,11 @@ export const COPY = {
     title: 'Worth knowing.',
     subtitle: 'One email a week: what moved on the board, and which terms changed under it.',
     placeholder: 'Email for jackpot alerts',
+    // The field's ACCESSIBLE NAME, separate from the placeholder above. A
+    // placeholder is NOT a label: it disappears on the first keystroke, so
+    // this is the only name the field has once somebody starts typing — and
+    // it should name the field, not do the selling the placeholder does.
+    emailLabel: 'Email address',
     button: 'Subscribe',
     // The gold block above the footer — the capture point that exists at every
     // width, so its heading is a real <h2> rather than the form's own label.
