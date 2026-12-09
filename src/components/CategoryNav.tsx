@@ -33,12 +33,18 @@ export default function CategoryNav({
   selected: string
 }) {
   return (
-    <nav aria-label="Casino categories" className="mb-[22px] rounded-[6px] border border-line bg-surface p-2.5">
-      {/* WRAPS rather than scrolling sideways. The mockup's bar is one line
-          with a `flex-wrap`, and with up to seven categories plus their counts
-          a single scrolling line on a phone hides most of the set behind a
-          gesture with no affordance saying so. */}
-      <ul className="flex flex-wrap gap-1.5" role="list">
+    <nav aria-label="Casino categories" className="no-scrollbar mb-[22px] overflow-x-auto rounded-[6px] border border-line bg-surface p-2.5">
+      {/* ONE ROW of EQUAL chips from `sm`, like winpalack.
+
+          The grid is `w-max` with `1fr` tracks, so every track resolves to the
+          WIDEST label's width and no chip is narrower than its neighbour —
+          content-sized chips read as a row of unequal buttons rather than one
+          set of filters, and that is what this used to be. The row scrolls
+          sideways inside its own track when it is wider than the page.
+
+          Below `sm` the chips stack one per row at the column's full width: a
+          half-width track at phone width cannot hold the longest label. */}
+      <ul className="grid grid-cols-1 gap-1.5 sm:w-max sm:auto-cols-[1fr] sm:grid-flow-col sm:grid-cols-none" role="list">
         {categories.map((c) => {
           const active = c.slug === selected
           return (
@@ -46,7 +52,7 @@ export default function CategoryNav({
               <Link
                 href={`/categories/${c.slug}`}
                 aria-current={active ? 'page' : undefined}
-                className={`tab flex min-h-[46px] items-center gap-2.5 whitespace-nowrap rounded-[4px] px-3.5 text-[14.5px] font-semibold ${
+                className={`tab flex min-h-[46px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-[4px] px-3.5 text-[14.5px] font-semibold ${
                   active ? 'bg-brand text-brand-ink hover:bg-brand hover:text-brand-ink' : 'text-ink-soft'
                 }`}
               >
