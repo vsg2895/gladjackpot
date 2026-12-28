@@ -70,7 +70,7 @@ export default function SpecialOfferCard({ offer, logo: logoOverride }: { offer:
           <span className="font-mono text-[12px] font-bold uppercase tracking-[0.14em]">{casinoName}</span>
         ) : logo ? (
           <span className="inline-flex items-center rounded-[3px] bg-white px-2 py-1">
-            <Image src={logo} alt="" width={120} height={40} sizes="100px" className="h-5 w-auto max-w-[100px] object-contain" />
+            <Image src={logo} alt={offer.casino?.name ? `${offer.casino.name} logo` : offer.title} width={120} height={40} sizes="100px" className="h-5 w-auto max-w-[100px] object-contain" />
           </span>
         ) : (
           <span className="font-mono text-[12px] font-bold uppercase tracking-[0.14em]">Bonus</span>
@@ -89,7 +89,7 @@ export default function SpecialOfferCard({ offer, logo: logoOverride }: { offer:
         <span
           className="text-[13px] leading-none tracking-[2px] text-gold"
           role="img"
-          aria-label={`${offer.rating} out of 5`}
+          aria-label={`Rated ${offer.rating} out of 5`}
         >
           {'★'.repeat(offer.rating)}
           <span className="text-line" aria-hidden>

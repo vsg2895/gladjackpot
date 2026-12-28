@@ -62,7 +62,7 @@ export default function Logo({
         <span className="font-display text-[20px] text-ink sm:text-[23px]">
           Glad<span className="text-brand">Jackpot</span>
         </span>
-        <span className={`mt-[5px] font-mono text-[10px] uppercase tracking-[0.18em] ${onDark ? 'text-night-muted' : 'text-muted'} ${taglineClassName}`.trim()}>
+        <span aria-hidden className={`mt-[5px] font-mono text-[10px] uppercase tracking-[0.18em] ${onDark ? 'text-night-muted' : 'text-muted'} ${taglineClassName}`.trim()}>
           {tagline}
         </span>
         {/* The link's name is its visible text plus this — no aria-label that

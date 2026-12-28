@@ -46,9 +46,9 @@ export default function BonusGroups({ sections }: { sections: BonusSection[] }) 
               className="flex min-w-0 items-baseline gap-2.5 font-mono text-[13px] font-medium uppercase tracking-[0.16em] text-muted"
             >
               <span className="[overflow-wrap:anywhere]">{section.name}</span>
-              <span aria-hidden className="text-brand tabular-nums">{section.offers_count}</span>
+              <span aria-hidden className="text-brand tabular-nums">{section.offers.length} of {section.offers_count}</span>
               <span className="sr-only">
-                {' '}— {section.offers_count} {section.offers_count === 1 ? COPY.bonusCategory.countOne : COPY.bonusCategory.countMany}
+                {' '}— showing {section.offers.length} of {section.offers_count} {section.offers_count === 1 ? COPY.bonusCategory.countOne : COPY.bonusCategory.countMany}
               </span>
             </h3>
             <Link
